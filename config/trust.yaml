@@ -1,0 +1,5 @@
+trust_weights:
+  historical_accuracy: 0.40
+  source_authority: 0.30
+  behavior_score: 0.20
+  bot_probability: 0.10

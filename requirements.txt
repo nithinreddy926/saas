@@ -12,3 +12,4 @@ ruff==0.9.1
 mypy==1.14.1
 sentence-transformers==3.4.0
 numpy>=1.26.0
+PyYAML>=6.0.1
