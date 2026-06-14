@@ -19,4 +19,4 @@ class Tweet(BaseModel):
 class TweetBatch(BaseModel):
     """Container for JSON files that wrap tweets in a top-level object."""
 
-    tweets: list[Tweet] = Field(default_factory=list)
+    tweets: list[Tweet]
