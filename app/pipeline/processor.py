@@ -4,7 +4,7 @@ from app.scoring.information_density import InformationDensityScorer
 from app.clustering.cluster_engine import ClusterEngine
 from app.clustering.cluster_models import ClusterResult
 from app.trust.profile_system import ProfileSystem
-from app.trust.repository import TrustRepository
+from app.trust.repository import InMemoryTrustRepository
 from app.trust.cluster_trust import ClusterTrustAggregator, ClusterTrust
 
 class StreamProcessor:
@@ -17,7 +17,7 @@ class StreamProcessor:
         self.cluster_engine = ClusterEngine(threshold=0.90)
         
         # Phase 3 Dependencies
-        self.trust_repo = TrustRepository()
+        self.trust_repo = InMemoryTrustRepository()
         self.trust_system = ProfileSystem(self.trust_repo)
         self.cluster_trust_aggregator = ClusterTrustAggregator(self.trust_repo)
 
