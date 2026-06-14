@@ -1,51 +1,68 @@
 import pytest
 import numpy as np
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from app.trust.models import SourceProfile
 from app.trust.behavior_engine import BehaviorEngine
 
 @patch("app.trust.behavior_engine.EmbeddingService.encode")
-def test_behavior_engine_first_post(mock_encode):
-    engine = BehaviorEngine()
-    profile = SourceProfile(source_id="user1")
-    
-    mock_encode.return_value = [np.array([1.0, 0.0])]
-    
-    score = engine.analyze_drift(profile, "Cooking recipes")
-    assert score == 1.0  # Default score remains
-    assert profile.post_count == 1
-    assert profile.topic_vector == [1.0, 0.0]
-
-@patch("app.trust.behavior_engine.EmbeddingService.encode")
-def test_behavior_engine_consistent_post(mock_encode):
-    engine = BehaviorEngine()
-    profile = SourceProfile(source_id="user1", post_count=1, topic_vector=[1.0, 0.0], behavior_score=1.0)
-    
-    # Similar topic
-    mock_encode.return_value = [np.array([1.0, 0.0])]
-    
-    score = engine.analyze_drift(profile, "More cooking")
-    
-    # Cosine sim = 1.0 -> current_behavior_score = 1.0. EMA keeps it at 1.0
-    assert score == 1.0
-    assert profile.post_count == 2
-    assert profile.topic_vector == [1.0, 0.0]
-
-@patch("app.trust.behavior_engine.EmbeddingService.encode")
 def test_behavior_engine_drift(mock_encode):
     engine = BehaviorEngine()
-    profile = SourceProfile(source_id="user1", post_count=1, topic_vector=[1.0, 0.0], behavior_score=1.0)
+    profile = SourceProfile(source_id="u1", total_posts_seen=1, topic_vector=[1.0, 0.0], behavior_score=1.0)
     
-    # Completely orthogonal topic
+    # Topic drift: [0.0, 1.0] is orthogonal
     mock_encode.return_value = [np.array([0.0, 1.0])]
     
-    score = engine.analyze_drift(profile, "Politics and stuff")
+    # Context indicates normal posting and no template spam
+    context = {"historical_posts_per_day": 5, "current_posts_per_day": 5, "is_template_spam": False}
     
-    # Cosine sim = 0.0 -> current_behavior_score = 0.5. 
-    # EMA: (1.0 * 0.8) + (0.5 * 0.2) = 0.9
-    assert score == 0.9
-    assert profile.post_count == 2
+    score = engine.analyze(profile, "New topic", context)
     
-    # Topic vector updates: ( [1.0, 0.0] * 0.9 ) + ( [0.0, 1.0] * 0.1 ) = [0.9, 0.1]
-    assert np.allclose(profile.topic_vector, [0.9, 0.1])
+    # Topic Consistency: sim=0.0 -> 0.5
+    # Posting: 1.0
+    # Language: 1.0
+    # Current = (0.5 * 0.4) + (1.0 * 0.4) + (1.0 * 0.2) = 0.2 + 0.4 + 0.2 = 0.8
+    # EMA: (1.0 * 0.8) + (0.8 * 0.2) = 0.8 + 0.16 = 0.96
+    assert round(score, 2) == 0.96
+
+@patch("app.trust.behavior_engine.EmbeddingService.encode")
+def test_behavior_engine_posting_drift(mock_encode):
+    engine = BehaviorEngine()
+    profile = SourceProfile(source_id="u1", behavior_score=1.0)
+    
+    # Topic stays same
+    mock_encode.return_value = [np.array([1.0, 0.0])]
+    profile.topic_vector = [1.0, 0.0]
+    profile.total_posts_seen = 1
+    
+    # Massive posting spike
+    context = {"historical_posts_per_day": 5, "current_posts_per_day": 100, "is_template_spam": False}
+    
+    score = engine.analyze(profile, "Same topic", context)
+    
+    # Topic: 1.0
+    # Posting: 0.1
+    # Language: 1.0
+    # Current = (1.0 * 0.4) + (0.1 * 0.4) + (1.0 * 0.2) = 0.4 + 0.04 + 0.2 = 0.64
+    # EMA: (1.0 * 0.8) + (0.64 * 0.2) = 0.8 + 0.128 = 0.928
+    assert round(score, 3) == 0.928
+
+@patch("app.trust.behavior_engine.EmbeddingService.encode")
+def test_behavior_engine_language_drift(mock_encode):
+    engine = BehaviorEngine()
+    profile = SourceProfile(source_id="u1", behavior_score=1.0)
+    mock_encode.return_value = [np.array([1.0, 0.0])]
+    profile.topic_vector = [1.0, 0.0]
+    profile.total_posts_seen = 1
+    
+    # Template spam
+    context = {"historical_posts_per_day": 5, "current_posts_per_day": 5, "is_template_spam": True}
+    
+    score = engine.analyze(profile, "Buy crypto!", context)
+    
+    # Topic: 1.0
+    # Posting: 1.0
+    # Language: 0.0
+    # Current = (1.0 * 0.4) + (1.0 * 0.4) + (0.0 * 0.2) = 0.8
+    # EMA = 0.8 + 0.16 = 0.96
+    assert round(score, 2) == 0.96

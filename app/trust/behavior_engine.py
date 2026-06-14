@@ -1,59 +1,71 @@
 import numpy as np
+from typing import Dict, Any
 from app.trust.models import SourceProfile
 from app.clustering.embedding_service import EmbeddingService
 
 class BehaviorEngine:
     """
-    Detects topic drift by comparing semantic embeddings (Topic Vectors) 
-    of past posts versus new posts via Cosine Distance.
+    Detects behavioral drift in three vectors:
+    1. Topic Drift (embeddings)
+    2. Posting Pattern Drift (frequency)
+    3. Language Drift (stylistic/template spam)
     """
     def __init__(self) -> None:
         self.embedding_service = EmbeddingService()
 
-    def analyze_drift(self, profile: SourceProfile, new_text: str) -> float:
-        """
-        Calculates the behavior score (1.0 = consistent, 0.0 = suspicious drift).
-        Updates the profile's topic_vector incrementally.
-        """
-        # Ensure we have text to analyze
-        if not new_text or not new_text.strip():
-            return profile.behavior_score
+    def analyze(self, profile: SourceProfile, text: str, context: Dict[str, Any]) -> float:
+        topic_consistency = self._analyze_topic_drift(profile, text)
+        posting_consistency = self._analyze_posting_drift(profile, context)
+        language_consistency = self._analyze_language_drift(text, context)
+        
+        # Aggregate the consistency metrics
+        current_consistency = (topic_consistency * 0.4) + (posting_consistency * 0.4) + (language_consistency * 0.2)
+        
+        # Exponential Moving Average for behavior score
+        profile.behavior_score = (profile.behavior_score * 0.8) + (current_consistency * 0.2)
+        profile.behavior_score = max(0.0, min(1.0, profile.behavior_score))
+        
+        return profile.behavior_score
+
+    def _analyze_topic_drift(self, profile: SourceProfile, text: str) -> float:
+        if not text.strip():
+            return 1.0
             
-        embeddings = self.embedding_service.encode([new_text])
+        embeddings = self.embedding_service.encode([text])
         if not embeddings:
-            return profile.behavior_score
+            return 1.0
             
         new_vector = np.array(embeddings[0])
+        consistency = 1.0
         
-        if profile.topic_vector is not None and profile.post_count > 0:
+        if profile.topic_vector is not None and profile.total_posts_seen > 0:
             past_vector = np.array(profile.topic_vector)
-            
             dot = np.dot(past_vector, new_vector)
             norm_past = np.linalg.norm(past_vector)
             norm_new = np.linalg.norm(new_vector)
-            
             if norm_past > 0 and norm_new > 0:
-                similarity = float(dot / (norm_past * norm_new))
-            else:
-                similarity = 1.0
-                
-            # Map cosine similarity [-1.0, 1.0] to behavior score [0.0, 1.0]
-            # A score of 0 indicates complete opposite topic drift.
-            # A score of 1 indicates perfectly consistent topic.
-            current_behavior_score = max(0.0, min(1.0, (similarity + 1.0) / 2.0))
+                sim = float(dot / (norm_past * norm_new))
+                consistency = max(0.0, min(1.0, (sim + 1.0) / 2.0))
             
-            # Exponential Moving Average (EMA) to prevent a single out-of-character post 
-            # from completely ruining the behavior score.
-            profile.behavior_score = (profile.behavior_score * 0.8) + (current_behavior_score * 0.2)
-            
-            # Update topic vector using EMA to adapt to slow topic evolution
             updated_vector = (past_vector * 0.9) + (new_vector * 0.1)
             profile.topic_vector = updated_vector.tolist()
-            profile.post_count += 1
         else:
-            # First post establishes the baseline topic
             profile.topic_vector = new_vector.tolist()
-            profile.post_count = 1
-            # Keep default behavior_score (typically 1.0)
             
-        return profile.behavior_score
+        return consistency
+
+    def _analyze_posting_drift(self, profile: SourceProfile, context: Dict[str, Any]) -> float:
+        historical_rate = context.get("historical_posts_per_day", 5)
+        current_rate = context.get("current_posts_per_day", 5)
+        
+        if current_rate > historical_rate * 10 and current_rate > 50:
+            return 0.1  # Massive spike
+        elif current_rate > historical_rate * 5:
+            return 0.5  # Significant spike
+        return 1.0
+
+    def _analyze_language_drift(self, text: str, context: Dict[str, Any]) -> float:
+        is_template = context.get("is_template_spam", False)
+        if is_template:
+            return 0.0
+        return 1.0
