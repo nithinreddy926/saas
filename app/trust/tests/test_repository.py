@@ -1,4 +1,3 @@
-import os
 import pytest
 from app.trust.models import SourceProfile
 from app.trust.trust_events import TrustEvent
@@ -9,12 +8,10 @@ def memory_repo():
     return InMemoryTrustRepository()
 
 @pytest.fixture
-def sqlite_repo():
-    db_path = "test_trust.db"
-    repo = SQLiteTrustRepository(db_path=db_path)
-    yield repo
-    if os.path.exists(db_path):
-        os.remove(db_path)
+def sqlite_repo(tmp_path):
+    db_path = tmp_path / "test_trust.db"
+    repo = SQLiteTrustRepository(db_path=str(db_path))
+    return repo
 
 def test_memory_repo_update_and_get(memory_repo):
     profile = SourceProfile(source_id="123")
