@@ -1,3 +1,5 @@
+formula_version: 1
+
 trust_weights:
   historical_accuracy: 0.40
   source_authority: 0.30
