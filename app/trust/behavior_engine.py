@@ -13,8 +13,8 @@ class BehaviorEngine:
     def __init__(self) -> None:
         self.embedding_service = EmbeddingService()
 
-    def analyze(self, profile: SourceProfile, text: str, context: Dict[str, Any]) -> float:
-        topic_consistency = self._analyze_topic_drift(profile, text)
+    def analyze(self, profile: SourceProfile, text: str, context: Dict[str, Any], text_embedding: Any = None) -> float:
+        topic_consistency = self._analyze_topic_drift(profile, text, text_embedding)
         posting_consistency = self._analyze_posting_drift(profile, context)
         language_consistency = self._analyze_language_drift(text, context)
         
@@ -27,15 +27,19 @@ class BehaviorEngine:
         
         return profile.behavior_score
 
-    def _analyze_topic_drift(self, profile: SourceProfile, text: str) -> float:
+    def _analyze_topic_drift(self, profile: SourceProfile, text: str, text_embedding: Any = None) -> float:
         if not text.strip():
             return 1.0
             
-        embeddings = self.embedding_service.encode([text])
-        if not embeddings:
-            return 1.0
+        if text_embedding is None:
+            # Fallback to sync encode if not provided
+            embeddings = self.embedding_service._sync_encode_missing([text])
+            if len(embeddings) == 0:
+                return 1.0
+            new_vector = np.array(embeddings[0])
+        else:
+            new_vector = np.array(text_embedding)
             
-        new_vector = np.array(embeddings[0])
         consistency = 1.0
         
         if profile.topic_vector is not None and profile.total_posts_seen > 0:

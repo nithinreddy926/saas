@@ -1,0 +1,21 @@
+versions:
+  verification_version: "v1"
+  formula_version: "v1.1"
+  explanation_version: "v1"
+
+formula:
+  weights:
+    evidence: 0.35
+    support: 0.25
+    trust: 0.15
+    dependency: 0.15
+    temporal: 0.10
+  normalization: "positive_negative_signal_diff"
+
+limits:
+  max_snapshots: 1000000
+  cache_ttl_seconds: 3600
+
+quality_control:
+  reversal_monitoring_enabled: true
+  alert_on_drift_threshold: 0.4

@@ -14,7 +14,7 @@ class SimilarityEngine:
         Compute cosine similarity between two text strings.
         Returns a float between 0.0 and 1.0.
         """
-        embeddings = self._embedding_service.encode([text_a, text_b])
+        embeddings = self._embedding_service._sync_encode_missing([text_a, text_b])
         return self.compute_similarity_vectors(embeddings[0], embeddings[1])
 
     def compute_similarity_vectors(self, vec_a: np.ndarray, vec_b: np.ndarray) -> float:

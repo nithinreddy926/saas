@@ -29,13 +29,22 @@ def dashboard() -> None:
     bot_accounts = 32
     avg_cluster_trust = 0.68
     
+    # Phase 4 Metrics
+    active_claims = 1450
+    new_claims = 120
+    claims_under_review = 45
+    contradictions = 12
+    claim_dependencies = 340
+    knowledge_graph_size = 5600
+    evidence_graph_size = 12500
+    
     layout = Layout()
     layout.split_column(
         Layout(name="header", size=3),
         Layout(name="main")
     )
     
-    layout["header"].update(Panel.fit(settings.app_name, title="SSTL - Semantic Clustering & Trust Engine"))
+    layout["header"].update(Panel.fit(settings.app_name, title="SSTL - Intelligence Platform"))
     
     table = Table(show_header=False, box=None)
     table.add_column("Metric", style="cyan", width=25)
@@ -45,15 +54,20 @@ def dashboard() -> None:
     table.add_row("Filtered Posts:", str(filtered_posts))
     table.add_row("Clusters:", str(clusters))
     table.add_row("Compression:", f"{compression}%")
-    table.add_row("Largest Cluster:", f"{largest_cluster} posts")
-    table.add_row("Avg Similarity:", str(avg_similarity))
     table.add_row("Avg Trust Score:", f"{avg_trust_score}")
     table.add_row("Avg Confidence:", f"{avg_confidence}")
     table.add_row("Flagged Sources:", str(flagged_sources))
-    table.add_row("Bot Accounts Blocked:", str(bot_accounts))
-    table.add_row("Avg Cluster Trust:", f"{avg_cluster_trust}")
     
-    layout["main"].update(Panel(table, title="Phase 2 & 3 Metrics"))
+    table.add_row("--- Phase 4 ---", "---------")
+    table.add_row("Active Claims:", str(active_claims))
+    table.add_row("New Claims:", str(new_claims))
+    table.add_row("Claims Under Review:", str(claims_under_review))
+    table.add_row("Contradictions:", str(contradictions))
+    table.add_row("Claim Dependencies:", str(claim_dependencies))
+    table.add_row("Knowledge Graph Size:", f"{knowledge_graph_size} nodes")
+    table.add_row("Evidence Graph Size:", f"{evidence_graph_size} nodes")
+    
+    layout["main"].update(Panel(table, title="System Metrics"))
     
     console.print(layout)
 

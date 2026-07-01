@@ -1,7 +1,16 @@
-formula_version: 1
+limits:
+  max_profiles: 1000000
+  max_ram_mb: 512
+  expiration_seconds: 2592000
 
-trust_weights:
-  historical_accuracy: 0.40
-  source_authority: 0.30
-  behavior_score: 0.20
-  bot_probability: 0.10
+reputation_graph:
+  max_edges_per_profile: 1000
+  edge_ttl_days: 30
+
+models:
+  profile_version: "v1"
+  behavior_model_version: "v1"
+  trust_model_version: "v1"
+
+quality_control:
+  review_sample_rate: 0.05

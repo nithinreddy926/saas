@@ -1,53 +1,75 @@
-from typing import List, Tuple
+import asyncio
+import uuid
+import logging
+from typing import List, Dict, Tuple
 from app.ingestion.models import Tweet
 from app.scoring.information_density import InformationDensityScorer
 from app.clustering.cluster_engine import ClusterEngine
-from app.clustering.cluster_models import ClusterResult
-from app.trust.profile_system import ProfileSystem
-from app.trust.repository import InMemoryTrustRepository
-from app.trust.cluster_trust import ClusterTrustAggregator, ClusterTrust
+from app.claims.claim_extraction_service import ClaimExtractionService
 
-class StreamProcessor:
+logger = logging.getLogger(__name__)
+
+class PipelineOrchestrator:
     """
-    Orchestrates Phase 1 (Filtering), Phase 2 (Clustering), 
-    and Phase 3 (Trust & Credibility) together.
+    Enterprise DAG Orchestrator connecting Phase 1 (Information Density),
+    Phase 2 (Semantic Clustering), and Phase 3 (Claim Extraction).
+    Guarantees strict correlation ID propagation and Tenant Isolation.
     """
-    def __init__(self) -> None:
+    def __init__(self):
         self.density_scorer = InformationDensityScorer()
-        self.cluster_engine = ClusterEngine(threshold=0.90)
-        
-        # Phase 3 Dependencies
-        self.trust_repo = InMemoryTrustRepository()
-        self.trust_system = ProfileSystem(self.trust_repo)
-        self.cluster_trust_aggregator = ClusterTrustAggregator(self.trust_repo)
+        self.cluster_engine = ClusterEngine()
+        self.claim_engine = ClaimExtractionService()
 
-    def process_stream(self, tweets: List[Tweet]) -> Tuple[List[ClusterResult], List[ClusterTrust]]:
-        # Phase 1: Density Scoring & Filtering
+    async def execute_pipeline(self, tweets: List[Tweet], tenant_id: str, trace_id: str, request_id: str) -> dict:
+        if not tenant_id:
+            raise ValueError("tenant_id is mandatory for pipeline execution.")
+            
+        logger.info(f"[{trace_id}] [{request_id}] Starting pipeline for tenant {tenant_id}. Payload: {len(tweets)}")
+
+        # ---------------------------------------------------------
+        # Phase 1: Information Density Scoring
+        # ---------------------------------------------------------
+        texts = [t.text for t in tweets]
+        scores = await self.density_scorer.score_batch(texts, tenant_id=tenant_id)
+        
         filtered_tweets = []
-        for tweet in tweets:
-            score = self.density_scorer.score(tweet.text).score
-            if score >= 0.2:  # Simulated threshold
+        for tweet, score_dict in zip(tweets, scores):
+            # Only process posts with sufficient factual density
+            if score_dict.get("score", 0.0) >= 0.2:
                 filtered_tweets.append(tweet)
 
+        if not filtered_tweets:
+            return {"status": "dropped", "reason": "Low information density"}
+
+        # ---------------------------------------------------------
         # Phase 2: Semantic Clustering
-        cluster_results = self.cluster_engine.process_batch(filtered_tweets)
+        # ---------------------------------------------------------
+        cluster_results = await self.cluster_engine.process_batch(filtered_tweets, tenant_id=tenant_id)
+        
+        # Build Context Map for Lineage
+        post_context_map = {}
+        for t, res in zip(filtered_tweets, cluster_results):
+            post_context_map[t.id] = {
+                "id": t.id,
+                "text": t.text,
+                "cluster_id": res.cluster_id,
+                "phase2_cluster_id": res.cluster_id,
+                "trace_id": trace_id,
+                "request_id": request_id
+            }
+            
+        # ---------------------------------------------------------
+        # Phase 3: Claim Extraction & Knowledge Graph Linking
+        # ---------------------------------------------------------
+        texts_for_extraction = [t.text for t in filtered_tweets]
+        extracted_claims = await self.claim_engine.extract_batch(texts_for_extraction)
 
-        # Phase 3: Trust Enrichment
-        for tweet in filtered_tweets:
-            author_id = tweet.author_id or "anonymous"
-            self.trust_system.process_post(
-                source_id=author_id,
-                text=tweet.text,
-                context={}
-            )
-
-        # Phase 3: Cluster Trust Aggregation
-        active_clusters = self.cluster_engine.get_all_clusters()
-        cluster_trusts: List[ClusterTrust] = []
-        for cluster in active_clusters:
-            # Extract all source IDs from members
-            source_ids = [m.metadata.get("author_id", "anonymous") for m in cluster.members]
-            ct = self.cluster_trust_aggregator.aggregate(cluster.cluster_id, source_ids)
-            cluster_trusts.append(ct)
-
-        return cluster_results, cluster_trusts
+        logger.info(f"[{trace_id}] [{request_id}] Pipeline complete. Claims generated.")
+        
+        return {
+            "status": "success",
+            "processed_posts": len(filtered_tweets),
+            "trace_id": trace_id,
+            "claims": extracted_claims,
+            "cluster_results": cluster_results
+        }

@@ -13,3 +13,5 @@ mypy==1.14.1
 sentence-transformers==3.4.0
 numpy>=1.26.0
 PyYAML>=6.0.1
+spacy>=3.7.2
+networkx>=3.2.1

@@ -1,0 +1,11 @@
+limits:
+  max_claims: 5000000
+  max_ram_mb: 512
+  expiration_seconds: 86400
+
+extraction:
+  model_name: "en_core_web_sm"
+  extractor_version: "v1"
+
+quality_control:
+  review_sample_rate: 0.01

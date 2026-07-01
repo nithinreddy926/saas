@@ -35,3 +35,9 @@ class ClusterResult(BaseModel):
     is_new_cluster: bool
     similarity_score: float
     cluster_size_after: int
+    
+    # Embedding Lifecycle Payload (Zero-Copy)
+    embedding: Optional[Any] = None
+    embedding_version: str = ""
+    embedding_dimension: int = 0
+    embedding_source: str = ""
